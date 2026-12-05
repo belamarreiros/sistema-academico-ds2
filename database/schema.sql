@@ -1,0 +1,14 @@
+
+CREATE DATABASE IF NOT EXISTS sistema_academico;
+
+USE sistema_academico;
+
+CREATE TABLE IF NOT EXISTS alunos (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    ra VARCHAR(20) NOT NULL UNIQUE,
+    nome VARCHAR(150) NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    curso VARCHAR(100) NOT NULL,
+    turma VARCHAR(50) NOT NULL,
+    ativo BOOLEAN DEFAULT TRUE
+);
