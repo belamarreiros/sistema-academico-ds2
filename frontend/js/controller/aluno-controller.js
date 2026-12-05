@@ -1,139 +1,132 @@
-/*
- * O Controller coordena:
- * - Model;
- * - View;
- * - Service.
- */
 const AlunoController = {
-  /*
-   * Inicializa a aplicação.
-   *
-   * A função é assíncrona porque, ao abrir a página,
-   * consultaremos os alunos no backend.
-   */
+  idEmEdicao: null,
+
   async iniciar() {
-    /*
-     * Localiza os elementos HTML.
-     */
     AlunoView.inicializar();
 
-    /*
-     * Configura o evento de envio do formulário.
-     */
-    AlunoView.configurarFormulario((evento) =>
-      AlunoController.cadastrar(evento),
+    AlunoView.configurarFormulario((evento) => AlunoController.salvar(evento));
+
+    AlunoView.configurarAcoes(
+      (id) => AlunoController.editar(id),
+      (id) => AlunoController.excluir(id),
+      () => AlunoController.cancelarEdicao(),
     );
 
-    /*
-     * Informa que os dados estão sendo carregados.
-     */
     AlunoView.exibirMensagem("Carregando alunos...", "informacao");
 
     try {
-      /*
-       * Consulta os alunos existentes no servidor.
-       */
       await AlunoController.atualizarVisualizacao();
 
-      AlunoView.exibirMensagem("Dados carregados com sucesso.", "sucesso");
+      AlunoView.exibirMensagem("Alunos carregados com sucesso.", "sucesso");
     } catch (erro) {
       AlunoView.exibirMensagem(erro.message, "erro");
     }
   },
 
-  /*
-   * Executa o cadastro do aluno.
-   */
-  async cadastrar(evento) {
-    /*
-     * Evita o recarregamento da página.
-     */
+  async salvar(evento) {
     evento.preventDefault();
 
-    /*
-     * Solicita à View os valores do formulário.
-     */
     const dadosInformados = AlunoView.lerDados();
 
-    /*
-     * Encaminha os dados para a validação inicial.
-     */
     const validacao = AlunoModel.validar(dadosInformados);
 
-    /*
-     * Interrompe o processo caso a validação
-     * do frontend identifique um problema.
-     */
     if (!validacao.sucesso) {
       AlunoView.exibirMensagem(validacao.mensagem, "erro");
-
       return;
     }
 
-    /*
-     * Desabilita temporariamente o botão.
-     */
     AlunoView.alterarEstadoFormulario(true);
 
-    AlunoView.exibirMensagem("Enviando dados para o servidor...", "informacao");
-
     try {
-      /*
-       * Envia o aluno para o backend.
-       */
-      const resultado = await AlunoService.cadastrar(validacao.dados);
+      if (AlunoController.idEmEdicao !== null) {
+        await AlunoService.atualizar(
+          AlunoController.idEmEdicao,
+          validacao.dados,
+        );
 
-      /*
-       * Consulta novamente a lista do servidor.
-       */
-      await AlunoController.atualizarVisualizacao();
+        AlunoController.idEmEdicao = null;
 
-      /*
-       * Limpa o formulário depois do sucesso.
-       */
-      AlunoView.limparFormulario();
+        AlunoView.limparFormulario();
 
-      /*
-       * Apresenta a mensagem devolvida pela API.
-       */
-      AlunoView.exibirMensagem(resultado.mensagem, "sucesso");
+        await AlunoController.atualizarVisualizacao();
+
+        AlunoView.exibirMensagem("Aluno atualizado com sucesso.", "sucesso");
+      } else {
+        await AlunoService.cadastrar(validacao.dados);
+
+        AlunoView.limparFormulario();
+
+        await AlunoController.atualizarVisualizacao();
+
+        AlunoView.exibirMensagem("Aluno cadastrado com sucesso.", "sucesso");
+      }
     } catch (erro) {
-      /*
-       * Apresenta erros de validação da API,
-       * RA duplicado ou falha de conexão.
-       */
       AlunoView.exibirMensagem(erro.message, "erro");
     } finally {
-      /*
-       * O bloco finally sempre será executado,
-       * independentemente do sucesso ou do erro.
-       */
       AlunoView.alterarEstadoFormulario(false);
+
+      AlunoView.elementos.botaoSalvar.textContent =
+        AlunoController.idEmEdicao !== null
+          ? "Atualizar aluno"
+          : "Cadastrar aluno";
     }
   },
 
-  /*
-   * Consulta os alunos na API e atualiza a View.
-   */
+  async editar(id) {
+    try {
+      const aluno = await AlunoService.buscarPorId(id);
+
+      AlunoController.idEmEdicao = Number(id);
+
+      AlunoView.preencherFormulario(aluno);
+
+      AlunoView.exibirMensagem(
+        "Edite os dados do aluno e clique em Atualizar aluno.",
+        "informacao",
+      );
+    } catch (erro) {
+      AlunoView.exibirMensagem(erro.message, "erro");
+    }
+  },
+
+  async excluir(id) {
+    const confirmar = window.confirm(
+      "Tem certeza de que deseja excluir este aluno?",
+    );
+
+    if (!confirmar) return;
+
+    try {
+      await AlunoService.excluir(id);
+
+      if (AlunoController.idEmEdicao === Number(id)) {
+        AlunoController.idEmEdicao = null;
+        AlunoView.limparFormulario();
+      }
+
+      await AlunoController.atualizarVisualizacao();
+
+      AlunoView.exibirMensagem("Aluno excluído com sucesso.", "sucesso");
+    } catch (erro) {
+      AlunoView.exibirMensagem(erro.message, "erro");
+    }
+  },
+
+  cancelarEdicao() {
+    AlunoController.idEmEdicao = null;
+
+    AlunoView.limparFormulario();
+
+    AlunoView.exibirMensagem("Edição cancelada.", "informacao");
+  },
+
   async atualizarVisualizacao() {
-    /*
-     * Aguarda o Service consultar o backend.
-     */
     const alunos = await AlunoService.listar();
 
-    /*
-     * Atualiza a tabela.
-     */
     AlunoView.exibirLista(alunos);
 
-    /*
-     * Atualiza a apresentação em JSON.
-     */
     AlunoView.exibirJSON(alunos);
   },
 };
 
-/*
- * Inicia a aplicação.
- */
 AlunoController.iniciar();
